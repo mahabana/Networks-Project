@@ -1,1 +1,37 @@
 // Drawing only: no networking
+// Drawing only: no networking, no storage.
+export function show(id) {
+  for (const v of document.querySelectorAll('.view')) v.hidden = (v.id !== id);
+}
+
+export function drawChatList(chats, onOpen) {
+  const list = document.getElementById('chat-list');
+  list.textContent = '';
+  for (const [name, c] of Object.entries(chats)) {
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = name;
+    li.appendChild(label);
+    if (c.unread > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = c.unread;
+      li.appendChild(badge);
+    }
+    li.onclick = () => onOpen(name);
+    list.appendChild(li);
+  }
+}
+
+export function drawMessages(msgs) {
+  const box = document.getElementById('messages');
+  box.textContent = '';
+  for (const m of msgs) {
+    const b = document.createElement('div');
+    b.className = m.mine ? 'bubble mine' : 'bubble';
+    b.dir = 'auto';
+    b.textContent = m.text;          // never innerHTML
+    box.appendChild(b);
+  }
+  box.scrollTop = box.scrollHeight;  // stay at the newest message
+}
