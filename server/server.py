@@ -1,8 +1,15 @@
 # server/server.py
-"""Real-time chat server (stage 1: registry, routing, closed-socket handling).
+"""Real-time chat server.
 
 Clients connect with a WebSocket at /ws. The server also serves the
 client web page from the client/ folder at /.
+
+Features:
+    - many simultaneous clients, kept in a registry
+    - routing of messages between any two clients
+    - graceful handling of closed sockets
+    - msg_id + ACK + de-duplication (no loss, no duplication)
+    - offline queue: messages are stored until the recipient confirms them
 """
 import json
 import logging
@@ -11,6 +18,8 @@ from pathlib import Path
 
 from aiohttp import web, WSMsgType
 
+from storage import Storage
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("server")
 
@@ -18,8 +27,13 @@ CLIENT_DIR = Path(__file__).resolve().parent.parent / "client"
 
 # Registry of connected clients: username -> its open WebSocket.
 clients = {}
+
 # msg_ids already processed, used for de-duplication.
 seen_ids = set()
+
+# Messages accepted by the server and not yet confirmed by the recipient.
+store = Storage()
+
 
 async def send(ws, obj):
     """Send one JSON message to one client."""
@@ -27,9 +41,10 @@ async def send(ws, obj):
 
 
 async def deliver(msg):
-    """Push a message to its recipient. Return True if it was sent.
+    """Push a message to its recipient if the recipient is online.
     A failure here concerns only the recipient, so it must never
-    break the sender's connection."""
+    break the sender's connection. If it fails, the message stays
+    pending and is sent again at the recipient's next login."""
     target = clients.get(msg["to"])
     if target is None or target.closed:
         return False
@@ -41,14 +56,22 @@ async def deliver(msg):
         return False
 
 
+async def flush_pending(user):
+    """Send every unconfirmed message to a user who just logged in,
+    oldest first."""
+    ws = clients[user]
+    for msg in sorted(store.get_pending(user), key=lambda m: m["ts"]):
+        await send(ws, msg)
+
+
 async def handle_msg(sender, data):
-    """Route one chat message and acknowledge it to the sender."""
+    """Store one chat message, acknowledge it, and deliver it if possible."""
     msg_id = data["msg_id"]
     sender_ws = clients[sender]
 
     if msg_id in seen_ids:
-        # A retry of a message we already processed. Confirm it again,
-        # but do not forward it a second time.
+        # A retry of a message we already accepted. Confirm it again,
+        # but do not store or forward it a second time.
         await send(sender_ws, {"type": "ack", "msg_id": msg_id})
         return
 
@@ -60,13 +83,10 @@ async def handle_msg(sender, data):
         "text": data["text"],
         "ts": time.time(),
     }
-    if await deliver(msg):
-        seen_ids.add(msg_id)    # remember it only after it was accepted
-        await send(sender_ws, {"type": "ack", "msg_id": msg_id})
-    else:
-        # No ACK is sent, so the client keeps retrying with the same msg_id.
-        await send(sender_ws, {"type": "error",
-                               "reason": f"{msg['to']} is offline"})
+    store.save_pending(msg)      # 1. store first, so it cannot be lost
+    seen_ids.add(msg_id)
+    await send(sender_ws, {"type": "ack", "msg_id": msg_id})   # 2. confirm
+    await deliver(msg)           # 3. push now if the recipient is online
 
 
 async def ws_handler(request):
@@ -88,10 +108,11 @@ async def ws_handler(request):
                         await old.close()      # same user connected again
                     clients[user] = ws
                     log.info("%s connected (%d online)", user, len(clients))
+                    await flush_pending(user)
                 elif kind == "msg" and user:
                     await handle_msg(user, data)
                 elif kind == "ack" and user:
-                    pass    # Stage 3 uses this to remove stored messages
+                    store.mark_delivered(data["msg_id"], user)
             except (json.JSONDecodeError, KeyError) as e:
                 await send(ws, {"type": "error", "reason": f"bad message: {e}"})
     except Exception:

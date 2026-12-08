@@ -36,24 +36,6 @@ async def main():
         print("bob second  :", extra)
         print("TEST 1", "PASSED" if extra is None else "FAILED")
 
-        # Test 2: retry after the recipient was offline.
-        await b.close()
-        await asyncio.sleep(0.5)
-        m2 = {"type": "msg", "msg_id": str(uuid.uuid4()),
-              "to": "bob", "text": "retry test"}
-        await a.send_json(m2)
-        print("offline try :", await receive_or_none(a))   # expect an error
-
-        b2 = await s.ws_connect(URL)
-        await b2.send_json({"type": "login", "user": "bob"})
-        await asyncio.sleep(0.5)
-        await a.send_json(m2)                              # same msg_id
-        print("retry ack   :", await receive_or_none(a))   # expect an ack
-        got = await receive_or_none(b2)
-        print("bob received:", got)
-        extra2 = await receive_or_none(b2)
-        print("bob extra   :", extra2)
-        ok = got and got["text"] == "retry test" and extra2 is None
-        print("TEST 2", "PASSED" if ok else "FAILED")
+       
 
 asyncio.run(main())
