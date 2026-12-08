@@ -18,7 +18,8 @@ CLIENT_DIR = Path(__file__).resolve().parent.parent / "client"
 
 # Registry of connected clients: username -> its open WebSocket.
 clients = {}
-
+# msg_ids already processed, used for de-duplication.
+seen_ids = set()
 
 async def send(ws, obj):
     """Send one JSON message to one client."""
@@ -41,19 +42,31 @@ async def deliver(msg):
 
 
 async def handle_msg(sender, data):
-    """Route one chat message from sender to the recipient."""
+    """Route one chat message and acknowledge it to the sender."""
+    msg_id = data["msg_id"]
+    sender_ws = clients[sender]
+
+    if msg_id in seen_ids:
+        # A retry of a message we already processed. Confirm it again,
+        # but do not forward it a second time.
+        await send(sender_ws, {"type": "ack", "msg_id": msg_id})
+        return
+
     msg = {
         "type": "msg",
-        "msg_id": data["msg_id"],
+        "msg_id": msg_id,
         "from": sender,
         "to": data["to"],
         "text": data["text"],
         "ts": time.time(),
     }
-    if not await deliver(msg):
-        # Stage 3 will store the message instead of reporting an error.
-        await send(clients[sender], {"type": "error",
-                                     "reason": f"{msg['to']} is offline"})
+    if await deliver(msg):
+        seen_ids.add(msg_id)    # remember it only after it was accepted
+        await send(sender_ws, {"type": "ack", "msg_id": msg_id})
+    else:
+        # No ACK is sent, so the client keeps retrying with the same msg_id.
+        await send(sender_ws, {"type": "error",
+                               "reason": f"{msg['to']} is offline"})
 
 
 async def ws_handler(request):
@@ -77,6 +90,8 @@ async def ws_handler(request):
                     log.info("%s connected (%d online)", user, len(clients))
                 elif kind == "msg" and user:
                     await handle_msg(user, data)
+                elif kind == "ack" and user:
+                    pass    # Stage 3 uses this to remove stored messages
             except (json.JSONDecodeError, KeyError) as e:
                 await send(ws, {"type": "error", "reason": f"bad message: {e}"})
     except Exception:
