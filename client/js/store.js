@@ -1,0 +1,1 @@
+// Data only: chats, seen IDs, pending messages
