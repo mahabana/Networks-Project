@@ -11,6 +11,7 @@ Features:
     - msg_id + ACK + de-duplication (no loss, no duplication)
     - offline queue: messages are stored until the recipient confirms them
 """
+import asyncio
 import json
 import logging
 import time
@@ -18,7 +19,8 @@ from pathlib import Path
 
 from aiohttp import web, WSMsgType
 
-from storage import Storage
+from metrics import metrics, DASHBOARD_HTML
+from storage import Storage, LOGIN_FAILED
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("server")
@@ -33,11 +35,14 @@ seen_ids = set()
 
 # Messages accepted by the server and not yet confirmed by the recipient.
 store = Storage()
+seen_ids.update(store.all_msg_ids())   # after a restart, remember old msg_ids
 
 
 async def send(ws, obj):
-    """Send one JSON message to one client."""
-    await ws.send_str(json.dumps(obj))
+    """Send one JSON message to one client. Returns the size in bytes."""
+    data = json.dumps(obj)
+    await ws.send_str(data)
+    return len(data)
 
 
 async def deliver(msg):
@@ -49,7 +54,7 @@ async def deliver(msg):
     if target is None or target.closed:
         return False
     try:
-        await send(target, msg)
+        metrics.message_delivered(await send(target, msg))
         return True
     except Exception as e:
         log.warning("could not deliver to %s: %s", msg["to"], e)
@@ -61,17 +66,19 @@ async def flush_pending(user):
     oldest first."""
     ws = clients[user]
     for msg in sorted(store.get_pending(user), key=lambda m: m["ts"]):
-        await send(ws, msg)
+        metrics.message_delivered(await send(ws, msg))
 
 
 async def handle_msg(sender, data):
     """Store one chat message, acknowledge it, and deliver it if possible."""
+    t0 = time.perf_counter()
     msg_id = data["msg_id"]
     sender_ws = clients[sender]
 
     if msg_id in seen_ids:
         # A retry of a message we already accepted. Confirm it again,
         # but do not store or forward it a second time.
+        metrics.duplicate_dropped()
         await send(sender_ws, {"type": "ack", "msg_id": msg_id})
         return
 
@@ -87,12 +94,14 @@ async def handle_msg(sender, data):
     seen_ids.add(msg_id)
     await send(sender_ws, {"type": "ack", "msg_id": msg_id})   # 2. confirm
     await deliver(msg)           # 3. push now if the recipient is online
+    metrics.record_latency(time.perf_counter() - t0)
 
 
 async def ws_handler(request):
     """One call of this function runs per connected client."""
-    ws = web.WebSocketResponse(heartbeat=20)  # ping every 20 s to detect dead links
+    ws = web.WebSocketResponse(heartbeat=5)  # ping every 20 s to detect dead links
     await ws.prepare(request)
+    metrics.connection_opened()
     user = None
     try:
         async for raw in ws:
@@ -102,27 +111,53 @@ async def ws_handler(request):
                 data = json.loads(raw.data)
                 kind = data.get("type")
                 if kind == "login":
+                    # scrypt takes ~50 ms, so run it in a thread (not on the event loop)
+                    status = await asyncio.to_thread(
+                        store.login, data["user"], data.get("password"))
+                    if status in LOGIN_FAILED:
+                        await send(ws, {"type": "error", "reason": status})
+                        continue
                     user = data["user"]
                     old = clients.get(user)
                     if old is not None and old is not ws and not old.closed:
                         await old.close()      # same user connected again
                     clients[user] = ws
                     log.info("%s connected (%d online)", user, len(clients))
+                    if "password" in data:
+                        await send(ws, {"type": "login_ok", "status": status})
                     await flush_pending(user)
                 elif kind == "msg" and user:
+                    metrics.message_received(len(raw.data))
                     await handle_msg(user, data)
+                elif kind == "history" and user:
+                    msgs = await asyncio.to_thread(
+                        store.get_history, user, data["with"],
+                        data.get("limit", 50), data.get("before"))
+                    await send(ws, {"type": "history", "with": data["with"],
+                                    "messages": msgs})
                 elif kind == "ack" and user:
                     store.mark_delivered(data["msg_id"], user)
             except (json.JSONDecodeError, KeyError) as e:
+                metrics.error()
                 await send(ws, {"type": "error", "reason": f"bad message: {e}"})
     except Exception:
+        metrics.error()
         log.exception("connection error for %s", user)
     finally:
+        metrics.connection_closed()
         # Runs on clean close and on abrupt loss. Removes only this client.
         if user and clients.get(user) is ws:
             del clients[user]
             log.info("%s disconnected (%d online)", user, len(clients))
     return ws
+
+
+async def stats(request):
+    return web.json_response(metrics.snapshot(users_online=len(clients)))
+
+
+async def dashboard(request):
+    return web.Response(text=DASHBOARD_HTML, content_type="text/html")
 
 
 async def index(request):
@@ -133,6 +168,8 @@ def main():
     app = web.Application()
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/stats", stats)        # metrics as JSON
+    app.router.add_get("/metrics", dashboard)  # metrics page for a phone
     app.router.add_static("/static", CLIENT_DIR)
     web.run_app(app, host="0.0.0.0", port=8080)
 
