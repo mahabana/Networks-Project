@@ -1,0 +1,2 @@
+label,date,machine,note,messages,payload_bytes,avg_ms,median_ms,p95_ms,max_ms,ack_avg_ms
+sqlite,2026-12-09 22:43,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label",200,64,0.467,0.406,0.607,3.691,0.455

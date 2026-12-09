@@ -51,6 +51,11 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | Server to client | `{"type":"msg","msg_id":"<uuid>","from":"alice","to":"bob","text":"hi","ts":1760000000.0}` | A message for you |
 | Client to server | `{"type":"ack","msg_id":"<uuid>"}` | Client received and displayed this message |
 | Server to client | `{"type":"error","reason":"..."}` | The server could not process a message |
+| Client to server | `{"type":"login","user":"alice","password":"..."}` | Same login, with an optional password. The first login with a password registers the account. A registered name always needs its password. A free name without a password is a guest (old behaviour) |
+| Server to client | `{"type":"login_ok","status":"registered"}` or `"ok"` | Sent only if the login contained a password |
+| Server to client | `{"type":"error","reason":"bad_password"}` | Login refused. Other reasons: `password_required`, `invalid_username`, `invalid_registration` |
+| Client to server | `{"type":"history","with":"bob","limit":50,"before":1760000000.0}` | Ask for the conversation with bob. `limit` and `before` are optional |
+| Server to client | `{"type":"history","with":"bob","messages":[...]}` | Both directions, oldest first. Each entry has the same fields as a `msg` |
 
 ## Client Rules (needed for no loss and no duplication)
 
@@ -107,3 +112,15 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 
 - Until the database is connected, pending messages and processed IDs are in memory and are lost on a server restart.
 - One server process. There is no authentication in the core, so any client can claim any name.
+
+## Database, registration, metrics and benchmarks (Jana Mohammed)
+
+- **Storage:** SQLite file `server/chat.db` behind the same three functions (`save_pending`, `get_pending`, `mark_delivered`). Messages survive a server restart.
+- **History:** a message is never deleted; the ACK sets `delivered = 1`. The table is the full history, readable from any device.
+- **No duplication:** `msg_id` is the primary key; a repeated message is ignored, even after a restart.
+- **No loss:** a message is stored before it is forwarded and stays pending until the recipient's ACK; it is sent again at every login until confirmed.
+- **Registration:** salted scrypt password hashes (never plain text). Format proposal: `docs/protocol_proposal.md`.
+- **Metrics:** `server/metrics.py` counts connections, messages, duplicates, errors, bytes, messages per second and processing time; shown at `/metrics` and `/stats`.
+- **Benchmarks:** `python benchmarks/run_benchmarks.py` measures latency and scalability and compares in-memory vs SQLite; results in `docs/performance_results.md`.
+- **Tests:** `python tests/run_all_tests.py` (uses a fresh temporary database for each test).
+- Details: `docs/database_design.md`.

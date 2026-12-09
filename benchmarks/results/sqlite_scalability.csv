@@ -1,0 +1,5 @@
+label,date,machine,note,clients,messages,lost,throughput_msg_s,avg_ms,median_ms,p95_ms,max_ms
+sqlite,2026-12-09 22:43,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label",5,100,0,3469.1,9.133,9.895,10.401,10.489
+sqlite,2026-12-09 22:43,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label",25,500,0,5553.1,52.288,55.343,64.838,65.342
+sqlite,2026-12-09 22:43,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label",50,1000,0,6028.1,102.684,81.848,149.109,151.035
+sqlite,2026-12-09 22:43,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label",100,2000,0,6010.3,268.898,308.136,324.356,331.85
