@@ -1,4 +1,3 @@
-// Login, send, resend timer, reconnect
 // Login, send, ack, resend timer, de-duplication, reconnect.
 import * as store from './store.js';
 import { createWsTransport } from './transports/ws.js';
@@ -12,10 +11,12 @@ let reconnectTimer = null;
 let hooks = { onUpdate() {}, onStatus() {}, onError() {} };
 const pending = new Map();      // msg_id -> { to, text, lastSent }
 
+// Make a unique message ID.
 // crypto.randomUUID() only exists on https/localhost; phones use plain http, so keep a fallback.
 const newId = () => (crypto.randomUUID ? crypto.randomUUID()
   : `${user}-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
+// Called once after login: choose the transport, start the timers and connect.
 export function start(name, h) {
   if (transport) return;                       // already started
   user = name;
@@ -37,6 +38,7 @@ export function start(name, h) {
   transport.connect();
 }
 
+// The connection opened: log in again and resend everything not yet acknowledged.
 function onOpen() {
   connected = true;
   hooks.onStatus(true);
@@ -45,6 +47,7 @@ function onOpen() {
   resendDue();
 }
 
+// The connection closed: show the banner and try again after a short delay.
 function onClose() {
   connected = false;
   hooks.onStatus(false);
@@ -52,11 +55,13 @@ function onClose() {
   reconnectTimer = setTimeout(() => transport.connect(), RECONNECT_MS);   // retry until it works
 }
 
+// Reconnect right now instead of waiting for the retry timer.
 function reconnectNow() {
   clearTimeout(reconnectTimer);
   transport.connect();
 }
 
+// Handle one message from the server: an ack, a chat message, or an error.
 function onMessage(m) {
   if (m.type === 'ack') {
     pending.delete(m.msg_id);                               // stop resending
@@ -73,6 +78,7 @@ function onMessage(m) {
   }
 }
 
+// Send a new message: show it as "sending" and keep it pending until its ack arrives.
 export function sendMessage(to, text) {
   const msg = { msg_id: newId(), text, mine: true, ts: Date.now() / 1000, state: 'sending' };
   store.addMessage(to, msg);                                // shows immediately as "sending"

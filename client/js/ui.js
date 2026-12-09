@@ -1,12 +1,15 @@
-// Drawing only: no networking
 // Drawing only: no networking, no storage.
+
+// Show one screen (login, list or chat) and hide the others.
 export function show(id) {
   for (const v of document.querySelectorAll('.view')) v.hidden = (v.id !== id);
 }
 
+// Draw the list of conversations, with an unread badge where needed.
+// onOpen(name) is called when a row is clicked.
 export function drawChatList(chats, onOpen) {
   const list = document.getElementById('chat-list');
-  list.textContent = '';
+  list.textContent = '';                          // clear the old rows first
   for (const [name, c] of Object.entries(chats)) {
     const li = document.createElement('li');
     const label = document.createElement('span');
@@ -23,13 +26,14 @@ export function drawChatList(chats, onOpen) {
   }
 }
 
+// Draw all messages of the open chat as bubbles, and scroll to the newest one.
 export function drawMessages(msgs) {
   const box = document.getElementById('messages');
-  box.textContent = '';
+  box.textContent = '';                           // clear the old bubbles first
   for (const m of msgs) {
     const b = document.createElement('div');
     b.className = m.mine ? 'bubble mine' : 'bubble';
-    b.dir = 'auto';
+    b.dir = 'auto';                               // Arabic aligns to the right by itself
     const body = document.createElement('span');
     body.textContent = m.text;                    // never innerHTML
     b.appendChild(body);
@@ -38,7 +42,8 @@ export function drawMessages(msgs) {
       s.className = 'state';
       s.textContent = m.state === 'sent' ? ' ✓' : ' …';
       b.appendChild(s);
-    }    box.appendChild(b);
+    }
+    box.appendChild(b);
   }
-  box.scrollTop = box.scrollHeight;  // stay at the newest message
+  box.scrollTop = box.scrollHeight;               // stay at the newest message
 }
