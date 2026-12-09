@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>protocols.js test</title>
+<body style="font-family: monospace">
+<pre id="out"></pre>
+<script src="../client/protocols.js"></script>
+<script>
+const out = document.getElementById("out");
+let failed = 0;
+function check(name, ok) {
+  if (!ok) failed++;
+  out.textContent += (ok ? "PASS  " : "FAIL  ") + name + "\n";
+}
+function same(a, b) {   // compares flat objects, ignoring key order
+  return JSON.stringify(a, Object.keys(a).sort()) === JSON.stringify(b, Object.keys(b).sort());
+}
+
+const id = "123e4567-e89b-12d3-a456-426614174000";
+const samples = [
+  { type: "login", user: "alice" },
+  { type: "msg", msg_id: id, to: "bob", text: "hi" },
+  { type: "msg", msg_id: id, from: "alice", to: "bob", text: "hi", ts: 1760000000 },
+  { type: "ack", msg_id: id },
+  { type: "error", reason: "unknown user" },
+];
+const tricky = ["a|b|c", "line1\nline2", "100% sure", "مرحبا 👋", "  spaces  ", "Zm9vYmFy+/abc123=="];
+
+for (const [name, proto] of Object.entries(PROTOCOLS)) {
+  samples.forEach((m, i) =>
+    check(name + ": round trip sample " + i, same(proto.decode(proto.encode(m)), m)));
+  tricky.forEach(t => {
+    const m = { type: "msg", msg_id: "id1", from: "a", to: "b", text: t, ts: 1.5 };
+    check(name + ": text survives: " + JSON.stringify(t), proto.decode(proto.encode(m)).text === t);
+  });
+}
+
+// Exact wire text must match the Python version (server/protocols.py)
+check("compact wire: ack", PROTOCOLS.compact.encode({ type: "ack", msg_id: "abc" }) === "ACK|abc");
+check("compact wire: escaping",
+  PROTOCOLS.compact.encode({ type: "msg", msg_id: "id1", to: "bob", text: "a|b 100%!" })
+    === "MSG|id1||bob|a%7Cb%20100%25%21|");
+
+// The compact protocol rejects unknown types
+let rejected = 0;
+try { PROTOCOLS.compact.encode({ type: "bogus" }); } catch (e) { rejected++; }
+try { PROTOCOLS.compact.decode("BOGUS|x"); } catch (e) { rejected++; }
+check("compact rejects unknown types", rejected === 2);
+
+out.textContent += failed === 0 ? "\nALL TESTS PASSED" : "\n" + failed + " TEST(S) FAILED";
+</script>
