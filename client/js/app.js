@@ -4,8 +4,12 @@ import * as conn from './connection.js';
 
 let current = null;
 let connected = false;
+let everConnected = false;                       // NEW: remembers if we were ever connected
 const banner = document.getElementById('banner');
 let errTimer = null;
+
+// NEW: "Connecting..." on first load, "Connection lost..." after we were connected once
+const statusText = () => everConnected ? 'Connection lost. Reconnecting...' : 'Connecting...';
 
 const refreshList = () => ui.drawChatList(store.getConversations(), openChat);
 function refreshAll() {
@@ -13,16 +17,17 @@ function refreshAll() {
   if (current) ui.drawMessages(store.getMessages(current));
 }
 
-function showStatus(isConnected) {
+function showStatus(isConnected) {               // CHANGED
   connected = isConnected;
-  banner.textContent = 'Connecting...';
+  if (isConnected) everConnected = true;
+  banner.textContent = statusText();
   banner.hidden = isConnected;
 }
-function showError(reason) {                    // show a server error for 3 seconds
+function showError(reason) {                     // CHANGED (only the line inside setTimeout)
   banner.textContent = reason;
   banner.hidden = false;
   clearTimeout(errTimer);
-  errTimer = setTimeout(() => { banner.textContent = 'Connecting...'; banner.hidden = connected; }, 3000);
+  errTimer = setTimeout(() => { banner.textContent = statusText(); banner.hidden = connected; }, 3000);
 }
 
 function openChat(name) {
@@ -73,3 +78,11 @@ document.getElementById('back-btn').onclick = () => {
 
 const saved = sessionStorage.getItem('chat-user');   // after a page reload, log in again by itself
 if (saved) enter(saved);
+
+// NEW: test helper. Open the page with ?debug=1 to get a button that sends 1..20 quickly.
+if (new URLSearchParams(location.search).has('debug')) {
+  const btn = document.createElement('button');
+  btn.textContent = 'Send 1-20';
+  btn.onclick = () => { if (current) for (let i = 1; i <= 20; i++) conn.sendMessage(current, String(i)); };
+  document.querySelector('#view-chat .input-bar').appendChild(btn);
+}
