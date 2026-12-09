@@ -1,22 +1,40 @@
-// AES-GCM. All phones share one passphrase, entered at login.
+// End-to-end encryption for chat messages.
+// Uses tweetnacl "secretbox": XSalsa20 (encryption) + Poly1305 (tamper check).
+// Needs nacl-fast.min.js loaded first. Works on plain http (no crypto.subtle).
+
+// Turn the shared passphrase into a 32-byte key.
+// We hash many times (key stretching) so guessing the passphrase is slower.
+function deriveKeySync(passphrase) {
+  let data = new TextEncoder().encode("networks-project-salt:" + passphrase);
+  for (let i = 0; i < 10000; i++) {
+    data = nacl.hash(data);              // SHA-512, 64 bytes each round
+  }
+  return data.slice(0, 32);
+}
+
 async function deriveKey(passphrase) {
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: enc.encode("networks-project-salt"), iterations: 100000, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return deriveKeySync(passphrase);
 }
 
+// Encrypt text. Returns a base64 string to put in the "text" field.
+// Layout: [24-byte random nonce][encrypted bytes + 16-byte tag]
 async function encryptText(key, plaintext) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));          // fresh IV per message
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext));
-  const out = new Uint8Array(12 + ct.byteLength);
-  out.set(iv); out.set(new Uint8Array(ct), 12);
-  return btoa(String.fromCharCode(...out));                        // goes in the "text" field
+  const nonce = nacl.randomBytes(24);    // new random nonce for every message
+  const box = nacl.secretbox(new TextEncoder().encode(plaintext), nonce, key);
+  const out = new Uint8Array(nonce.length + box.length);
+  out.set(nonce);
+  out.set(box, nonce.length);
+  return btoa(String.fromCharCode(...out));
 }
 
+// Decrypt. Returns the original text, or null if the key is wrong
+// or the message was changed on the way.
 async function decryptText(key, b64) {
-  const buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
-  return new TextDecoder().decode(plain);
+  try {
+    const buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const plain = nacl.secretbox.open(buf.slice(24), buf.slice(0, 24), key);
+    return plain ? new TextDecoder().decode(plain) : null;
+  } catch (e) {
+    return null;
+  }
 }
