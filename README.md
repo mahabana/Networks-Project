@@ -107,3 +107,29 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 
 - Until the database is connected, pending messages and processed IDs are in memory and are lost on a server restart.
 - One server process. There is no authentication in the core, so any client can claim any name.
+
+## Client and UI Design (Member 3)
+
+### Structure
+
+- Plain HTML, CSS and JavaScript (ES modules), no framework. The WebSocket address is built from `location.host`, so no IP address is written in the code.
+- `store.js` keeps the data, `ui.js` only draws, `connection.js` handles login, ACK, resend and reconnect, `transports/ws.js` is the real WebSocket, `transports/mock.js` is a fake server for tests, and `app.js` connects them.
+- Test tools: `?mock=1` uses the fake server, `?debug=1` adds a button that sends messages 1 to 20.
+
+### Chat logs and display
+
+- One conversation per user. An incoming message goes to its sender's conversation and an outgoing one to its recipient's. Only the open conversation is drawn; the others show an unread badge.
+- Text is inserted with `textContent`, with `pre-wrap` and `dir="auto"`, so Arabic, quotes, braces and line breaks appear exactly as typed.
+- Message states: `…` waits for the server's ACK, `✓` means the server has the message (stored if the recipient is offline). The protocol has no delivery receipt.
+
+### Reliability on the client
+
+- No loss: each message gets a unique `msg_id` and stays in a pending list. It is resent with the same ID every 3 s until its ACK arrives, and again after every reconnect.
+- No duplication: every received message is ACKed, even a repeat, and its `msg_id` is remembered, so it is never shown twice. Chats and remembered IDs are kept in `localStorage` and survive a page reload.
+- Reconnect: the client retries every 1.5 s, and at once when the browser reports `online` or the tab becomes visible again. It sends `login` after every connection, and the server then replays missed messages.
+- `crypto.randomUUID` does not exist on plain `http://` pages, so IDs fall back to user + timestamp + random text.
+
+### Known limitations
+
+- No user list or online status, because the protocol has none.
+- The same username on two devices disconnects the first one (server behaviour).
