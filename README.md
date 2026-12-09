@@ -52,7 +52,7 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | Client to server | `{"type":"ack","msg_id":"<uuid>"}` | Client received and displayed this message |
 | Server to client | `{"type":"error","reason":"..."}` | The server could not process a message |
 | Client to server | `{"type":"login","user":"alice","password":"..."}` | Same login, with an optional password. The first login with a password registers the account. A registered name always needs its password. A free name without a password is a guest (old behaviour) |
-| Server to client | `{"type":"login_ok","status":"registered"}` or `"ok"` | Sent only if the login contained a password |
+| Server to client | `{"type":"login_ok","status":"registered"} or {"type":"login_ok","status":"ok"}` | Sent only if the login contained a password |
 | Server to client | `{"type":"error","reason":"bad_password"}` | Login refused. Other reasons: `password_required`, `invalid_username`, `invalid_registration` |
 | Client to server | `{"type":"history","with":"bob","limit":50,"before":1760000000.0}` | Ask for the conversation with bob. `limit` and `before` are optional |
 | Server to client | `{"type":"history","with":"bob","messages":[...]}` | Both directions, oldest first. Each entry has the same fields as a `msg` |
@@ -79,7 +79,7 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 - Protocol: TCP, used through WebSocket. A browser page cannot open a raw TCP socket, and a WebSocket is a long-lived two-way connection built on TCP.
 - Concurrency: Python `asyncio` with one task per connected client. While one client is idle, the same thread serves the others. The shared registry needs no locks.
 - Registry: a dictionary `username -> WebSocket` records who is online and is used for routing.
-- Heartbeat: the server pings every 20 seconds. A phone that loses Wi-Fi without closing is detected and removed in about 30 seconds.
+- Heartbeat: the server pings every 5 seconds. A phone that loses Wi-Fi without closing is detected and removed in about 8 seconds.
 - Closed sockets: every client runs in its own `try/except/finally`. On a clean or abrupt close, only that client is removed, and the others are not affected. A failed send is caught inside `deliver`, so it never breaks the sender.
 
 ### Reliability (no loss, no duplication)
@@ -88,15 +88,14 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 - The server stores the message first, then sends an ACK to the sender.
 - If the sender gets no ACK within 3 seconds, it sends the same message again with the same `msg_id`.
 - The server keeps a set of processed `msg_id` values. A repeated ID is acknowledged again but not forwarded again.
-- The recipient sends its own ACK. The server deletes the stored message only after this ACK.
+- The recipient sends its own ACK. The server marks the stored message as delivered only after this ACK, and the message stays in the database as chat history.
 - The recipient ignores a `msg_id` it has already shown. Retries plus de-duplication give "at least once" delivery that behaves as "exactly once".
 
 ### Offline queue
 
 - A message for an offline user stays in pending storage.
 - At login, the server sends all pending messages of that user, oldest first, without any manual refresh.
-- Storage sits behind three functions (`save_pending`, `get_pending`, `mark_delivered`), so the in-memory version can be replaced by the database.
-
+- Storage sits behind three functions (`save_pending`, `get_pending`, `mark_delivered`) and is implemented with SQLite, so pending messages survive a server restart.
 ### Design decisions
 
 | Decision | Alternative | Reason |
@@ -105,14 +104,13 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | `asyncio` | One thread per client | No locks for shared data and a low cost per client |
 | `msg_id` created by the client | Created by the server | A retry must carry the same ID even when the first ACK was lost |
 | Store, then ACK | ACK, then store | A crash between the two steps would lose a message the sender believes was delivered |
-| Delete after the recipient's ACK | Delete after the push | A push can fail without the server noticing |
-| Keep `msg_id` after deletion | Forget it | A late retry would otherwise be delivered a second time |
-
+| Mark as delivered after the recipient's ACK | Mark as delivered after the push | A push can fail without the server noticing |
+| `msg_id` is the primary key of the stored messages | Keep processed IDs only in memory | Processed IDs survive a restart, so a late retry is still recognized as a duplicate |
 ### Known limitations
 
-- Until the database is connected, pending messages and processed IDs are in memory and are lost on a server restart.
-- One server process. There is no authentication in the core, so any client can claim any name.
-
+-  One server process, so the server is a single point of failure. Pending messages and processed IDs are stored in the database and survive a restart.
+- Registered users log in with a password. A guest can still log in with a free name and no password, so a guest name is not protected.
+- Passwords and messages travel unencrypted on the local network (ws://, not TLS). Only the stored passwords are hashed. Message text can be encrypted end to end by the clients (see the encryption section).
 ## Database, registration, metrics and benchmarks (Jana Mohammed)
 
 - **Storage:** SQLite file `server/chat.db` behind the same three functions (`save_pending`, `get_pending`, `mark_delivered`). Messages survive a server restart.
