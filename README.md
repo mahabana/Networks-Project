@@ -51,6 +51,11 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | Server to client | `{"type":"msg","msg_id":"<uuid>","from":"alice","to":"bob","text":"hi","ts":1760000000.0}` | A message for you |
 | Client to server | `{"type":"ack","msg_id":"<uuid>"}` | Client received and displayed this message |
 | Server to client | `{"type":"error","reason":"..."}` | The server could not process a message |
+| Client to server | `{"type":"login","user":"alice","password":"..."}` | Same login, with an optional password. The first login with a password registers the account. A registered name always needs its password. A free name without a password is a guest (old behaviour) |
+| Server to client | `{"type":"login_ok","status":"registered"}` or `"ok"` | Sent only if the login contained a password |
+| Server to client | `{"type":"error","reason":"bad_password"}` | Login refused. Other reasons: `password_required`, `invalid_username`, `invalid_registration` |
+| Client to server | `{"type":"history","with":"bob","limit":50,"before":1760000000.0}` | Ask for the conversation with bob. `limit` and `before` are optional |
+| Server to client | `{"type":"history","with":"bob","messages":[...]}` | Both directions, oldest first. Each entry has the same fields as a `msg` |
 
 ## Client Rules (needed for no loss and no duplication)
 
@@ -113,7 +118,7 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 ### Structure
 
 - Plain HTML, CSS and JavaScript (ES modules), no framework. The WebSocket address is built from `location.host`, so no IP address is written in the code.
-- `store.js` keeps the data, `ui.js` only draws, `connection.js` handles login, ACK, resend and reconnect, `transports/ws.js` is the real WebSocket, `transports/mock.js` is a fake server for tests, and `app.js` connects them.
+- `store.js` keeps the data, `ui.js` only draws, `connection.js` handles login, ACK, resend, reconnect and history, `transports/ws.js` is the real WebSocket, `transports/mock.js` is a fake server for tests, and `app.js` connects them.
 - Test tools: `?mock=1` uses the fake server, `?debug=1` adds a button that sends messages 1 to 20.
 
 ### Chat logs and display
@@ -129,7 +134,27 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 - Reconnect: the client retries every 1.5 s, and at once when the browser reports `online` or the tab becomes visible again. It sends `login` after every connection, and the server then replays missed messages.
 - `crypto.randomUUID` does not exist on plain `http://` pages, so IDs fall back to user + timestamp + random text.
 
+### Login and history
+
+- The login screen has an optional password. With a password the client waits for `login_ok` (`registered` or `ok`); with an empty password it joins as a guest at once.
+- A refused login (`bad_password`, `password_required`, `invalid_username`, `invalid_registration`) shows a message on the login screen and stops the automatic reconnect, so a wrong password is not retried in a loop.
+- The password is kept in memory only (it is needed for the automatic re-login after a dropped connection) and is never saved, so after a page reload a password user logs in again. A guest logs back in by itself.
+- When a chat is opened the client sends a `history` request. Messages already shown (same `msg_id`) are skipped, and new ones are inserted in time order without an unread badge.
+
 ### Known limitations
 
 - No user list or online status, because the protocol has none.
+- No message lists a user's conversations, so on a new device the chat list starts empty; typing the other user's name loads that history.
 - The same username on two devices disconnects the first one (server behaviour).
+
+## Database, registration, metrics and benchmarks (Jana Mohammed)
+
+- **Storage:** SQLite file `server/chat.db` behind the same three functions (`save_pending`, `get_pending`, `mark_delivered`). Messages survive a server restart.
+- **History:** a message is never deleted; the ACK sets `delivered = 1`. The table is the full history, readable from any device.
+- **No duplication:** `msg_id` is the primary key; a repeated message is ignored, even after a restart.
+- **No loss:** a message is stored before it is forwarded and stays pending until the recipient's ACK; it is sent again at every login until confirmed.
+- **Registration:** salted scrypt password hashes (never plain text). Format proposal: `docs/protocol_proposal.md`.
+- **Metrics:** `server/metrics.py` counts connections, messages, duplicates, errors, bytes, messages per second and processing time; shown at `/metrics` and `/stats`.
+- **Benchmarks:** `python benchmarks/run_benchmarks.py` measures latency and scalability and compares in-memory vs SQLite; results in `docs/performance_results.md`.
+- **Tests:** `python tests/run_all_tests.py` (uses a fresh temporary database for each test).
+- Details: `docs/database_design.md`.
