@@ -26,3 +26,4 @@ input, textarea, button { font-size: 16px; }   /* stops iPhone auto-zoom */
 #banner { position: fixed; top: 0; left: 0; right: 0; padding: 6px; text-align: center; background: #f0ad4e; z-index: 10; }
 .view { max-width: 600px; margin: 0 auto; }
 input, textarea, button { font-family: inherit; }
+.state { opacity: 0.6; font-size: 12px; }

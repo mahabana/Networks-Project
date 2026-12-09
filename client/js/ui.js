@@ -30,8 +30,15 @@ export function drawMessages(msgs) {
     const b = document.createElement('div');
     b.className = m.mine ? 'bubble mine' : 'bubble';
     b.dir = 'auto';
-    b.textContent = m.text;          // never innerHTML
-    box.appendChild(b);
+    const body = document.createElement('span');
+    body.textContent = m.text;                    // never innerHTML
+    b.appendChild(body);
+    if (m.mine) {                                 // "…" = sending, "✓" = server got it
+      const s = document.createElement('span');
+      s.className = 'state';
+      s.textContent = m.state === 'sent' ? ' ✓' : ' …';
+      b.appendChild(s);
+    }    box.appendChild(b);
   }
   box.scrollTop = box.scrollHeight;  // stay at the newest message
 }
