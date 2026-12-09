@@ -54,3 +54,19 @@ function load() {
     for (const id of d.seen || []) seenIds.add(id);
   } catch (e) { /* corrupt or unavailable: start empty */ }
 }
+// Mark a message as sent when its ack arrives. Returns true if it was found.
+export function setMessageState(id, state) {
+  for (const c of Object.values(conversations))
+    for (const m of c.messages)
+      if (m.msg_id === id) { m.state = state; save(); return true; }
+  return false;
+}
+
+// Messages we sent but never got an ack for (used to resume after a page reload).
+export function getUnsent() {
+  const out = [];
+  for (const [user, c] of Object.entries(conversations))
+    for (const m of c.messages)
+      if (m.mine && m.state === 'sending') out.push({ to: user, msg_id: m.msg_id, text: m.text });
+  return out;
+}
