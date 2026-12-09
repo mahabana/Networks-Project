@@ -1,1 +1,109 @@
-# Networks-Project
+# Networks Project: Real-Time Messaging System
+
+CSEN 503, Winter 2026. One laptop runs the server. Phones connect as clients.
+
+## Quick Start
+
+Install Python 3.10 or newer, then create the environment and install the packages.
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+macOS or Linux:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Start the server:
+
+```
+python server/server.py
+```
+
+On each phone, open `http://<laptop-ip>:8080` in the browser.
+
+## Team and Responsibilities
+
+| Member | Responsibility |
+|---|---|
+| Maha Tamer | Server core and transport layer |
+| Raghad Ayman | Application-layer protocols and encryption |
+| Jana Reda | Client and UI |
+| Jana Mohammed | Database, registration, metrics and benchmarking |
+
+## Protocol Contract (client and server)
+
+Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON text.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| Client to server | `{"type":"login","user":"alice"}` | Register this connection as alice |
+| Client to server | `{"type":"msg","msg_id":"<uuid>","to":"bob","text":"hi"}` | Send a message |
+| Server to client | `{"type":"ack","msg_id":"<uuid>"}` | Server received your message |
+| Server to client | `{"type":"msg","msg_id":"<uuid>","from":"alice","to":"bob","text":"hi","ts":1760000000.0}` | A message for you |
+| Client to server | `{"type":"ack","msg_id":"<uuid>"}` | Client received and displayed this message |
+| Server to client | `{"type":"error","reason":"..."}` | The server could not process a message |
+
+## Client Rules (needed for no loss and no duplication)
+
+1. Generate a new UUID as `msg_id` for each new message.
+2. If no ACK for a `msg_id` arrives within 3 seconds, resend the same message with the same `msg_id`.
+3. After displaying a received message, send an ACK with its `msg_id`.
+4. Remember the `msg_id` values already displayed, and ignore a repeated one (but still send the ACK).
+5. After the connection drops, reconnect and send `login` again.
+
+## Network and Transport Layer Design (Member 1)
+
+### Network layer
+
+- Topology: star. One laptop is the server and each phone is a client. All devices join the same Wi-Fi network (or a phone hotspot), so each has a private IPv4 address.
+- The server binds to `0.0.0.0:8080`, which means it accepts connections on every network interface. Phones reach it through the laptop's local IP address.
+- A Windows Firewall inbound rule allows TCP port 8080 on Private networks.
+- Known limits: the laptop's address comes from DHCP and can change, so it is checked before each demo. Some university Wi-Fi networks isolate clients from each other, so a phone hotspot is the fallback.
+
+### Transport layer
+
+- Protocol: TCP, used through WebSocket. A browser page cannot open a raw TCP socket, and a WebSocket is a long-lived two-way connection built on TCP.
+- Concurrency: Python `asyncio` with one task per connected client. While one client is idle, the same thread serves the others. The shared registry needs no locks.
+- Registry: a dictionary `username -> WebSocket` records who is online and is used for routing.
+- Heartbeat: the server pings every 20 seconds. A phone that loses Wi-Fi without closing is detected and removed in about 30 seconds.
+- Closed sockets: every client runs in its own `try/except/finally`. On a clean or abrupt close, only that client is removed, and the others are not affected. A failed send is caught inside `deliver`, so it never breaks the sender.
+
+### Reliability (no loss, no duplication)
+
+- Every message carries a unique `msg_id` created by the sender.
+- The server stores the message first, then sends an ACK to the sender.
+- If the sender gets no ACK within 3 seconds, it sends the same message again with the same `msg_id`.
+- The server keeps a set of processed `msg_id` values. A repeated ID is acknowledged again but not forwarded again.
+- The recipient sends its own ACK. The server deletes the stored message only after this ACK.
+- The recipient ignores a `msg_id` it has already shown. Retries plus de-duplication give "at least once" delivery that behaves as "exactly once".
+
+### Offline queue
+
+- A message for an offline user stays in pending storage.
+- At login, the server sends all pending messages of that user, oldest first, without any manual refresh.
+- Storage sits behind three functions (`save_pending`, `get_pending`, `mark_delivered`), so the in-memory version can be replaced by the database.
+
+### Design decisions
+
+| Decision | Alternative | Reason |
+|---|---|---|
+| WebSocket over TCP | Raw TCP, UDP | Browsers cannot open raw sockets. TCP gives ordered, retransmitted delivery. UDP would need our own reliability |
+| `asyncio` | One thread per client | No locks for shared data and a low cost per client |
+| `msg_id` created by the client | Created by the server | A retry must carry the same ID even when the first ACK was lost |
+| Store, then ACK | ACK, then store | A crash between the two steps would lose a message the sender believes was delivered |
+| Delete after the recipient's ACK | Delete after the push | A push can fail without the server noticing |
+| Keep `msg_id` after deletion | Forget it | A late retry would otherwise be delivered a second time |
+
+### Known limitations
+
+- Until the database is connected, pending messages and processed IDs are in memory and are lost on a server restart.
+- One server process. There is no authentication in the core, so any client can claim any name.
