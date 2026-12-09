@@ -7,7 +7,16 @@ let current = null;                              // the user whose chat is open,
 let connected = false;
 let everConnected = false;                       // remembers if we were ever connected
 const banner = document.getElementById('banner');
+const loginError = document.getElementById('login-error');
 let errTimer = null;
+
+// Readable texts for the server's login errors.
+const AUTH_TEXT = {
+  bad_password: 'Wrong password.',
+  password_required: 'This name is registered. Enter its password.',
+  invalid_username: 'Username: 3 to 32 letters, digits, _ or -.',
+  invalid_registration: 'The password needs at least 4 characters.',
+};
 
 // Banner text: "Connecting..." on first load, "Connection lost..." after we were connected once.
 const statusText = () => everConnected ? 'Connection lost. Reconnecting...' : 'Connecting...';
@@ -29,7 +38,7 @@ function showStatus(isConnected) {
   banner.hidden = isConnected;
 }
 
-// Show a server error in the banner for 3 seconds, then go back to the normal status.
+// Show a message in the banner for 3 seconds, then go back to the normal status.
 function showError(reason) {
   banner.textContent = reason;
   banner.hidden = false;
@@ -37,29 +46,50 @@ function showError(reason) {
   errTimer = setTimeout(() => { banner.textContent = statusText(); banner.hidden = connected; }, 3000);
 }
 
-// Open the chat with one user and show its messages.
+// Open the chat with one user, show its messages, and ask the server for the saved history.
 function openChat(name) {
   current = name;
   store.setOpen(name);
   document.getElementById('chat-title').textContent = name;
   ui.drawMessages(store.getMessages(name));
   ui.show('view-chat');
+  conn.requestHistory(name);
 }
 
-// Log in as a user: load their chats, show the list, and start the connection.
-function enter(name) {
+// The server accepted the password login: leave the login screen (only the first time).
+function onLoginOk(status) {
+  if (!document.getElementById('view-login').hidden) ui.show('view-list');
+  if (status === 'registered') showError('Account created');
+}
+
+// The server refused the login: stop reconnecting and show the reason on the login screen.
+function onAuthError(reason) {
+  conn.stop();
+  banner.hidden = true;
+  loginError.textContent = AUTH_TEXT[reason] || reason;
+  loginError.hidden = false;
+  ui.show('view-login');
+}
+
+// Log in as a user: load their chats and start the connection.
+// With a password we wait for the server's answer; without one we are a guest and go straight in.
+function enter(name, password) {
   store.setUser(name);
   document.getElementById('me-name').textContent = name;
   refreshList();
-  ui.show('view-list');
   showStatus(false);
-  conn.start(name, { onUpdate: refreshAll, onStatus: showStatus, onError: showError });
+  conn.start(name, password, {
+    onUpdate: refreshAll, onStatus: showStatus, onError: showError, onLoginOk, onAuthError,
+  });
+  if (!password) ui.show('view-list');
 }
 
 // Join button.
 document.getElementById('login-btn').onclick = () => {
   const name = document.getElementById('login-user').value.trim();
-  if (name) enter(name);
+  const password = document.getElementById('login-pass').value;     // not trimmed
+  loginError.hidden = true;
+  if (name) enter(name, password);
 };
 
 // "Chat with..." button: start a conversation with a user.
@@ -89,8 +119,8 @@ document.getElementById('back-btn').onclick = () => {
   ui.show('view-list');
 };
 
-const saved = sessionStorage.getItem('chat-user');   // after a page reload, log in again by itself
-if (saved) enter(saved);
+const saved = sessionStorage.getItem('chat-user');   // only guests are saved; they log in again by themselves
+if (saved) enter(saved, '');
 
 // Test helper. Open the page with ?debug=1 to get a button that sends 1..20 quickly.
 if (new URLSearchParams(location.search).has('debug')) {

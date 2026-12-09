@@ -25,6 +25,11 @@ export function createWsTransport(handlers) {
       if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); return true; }
       return false;
     },
-    close() { if (ws) ws.close(); },
-  };
+    close() {
+      if (ws) {                       // detach the handlers first, so this socket's late events are ignored
+        ws.onopen = ws.onclose = ws.onmessage = ws.onerror = null;
+        ws.close();
+        ws = null;
+      }
+    },  };
 }

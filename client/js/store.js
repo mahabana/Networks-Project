@@ -85,3 +85,14 @@ export function getUnsent() {
       if (m.mine && m.state === 'sending') out.push({ to: user, msg_id: m.msg_id, text: m.text });
   return out;
 }
+// Is there already a message with this ID in the conversation with this user?
+export const hasMessage = (user, id) => convo(user).messages.some(m => m.msg_id === id);
+
+// Add a message from the server's saved history: no unread badge, and keep the chat in time order.
+export function addHistoryMessage(user, msg) {
+  const c = convo(user);
+  c.messages.push(msg);
+  c.messages.sort((a, b) => a.ts - b.ts);
+  seenIds.add(msg.msg_id);                   // so a live copy of it is never shown twice
+  save();
+}
