@@ -6,15 +6,16 @@ Plain HTML, CSS and JavaScript (ES modules). The server sends `index.html` at `/
 1. From the project root: `python server/server.py`
 2. Open `http://localhost:8080`, or `http://<laptop-ip>:8080` on a phone (type `http://` yourself).
 
+## Login screen
+- Username, optional password (empty = guest), optional shared passphrase (empty = no encryption), and protocol (`json` or `compact`; compact is guest-only).
+
 ## Files
-- `index.html`, `css/style.css`: the three screens (login, chat list, chat view)
-- `js/app.js`: connects the screens to the other modules
-- `js/store.js`: data only (chats, seen IDs), saved in `localStorage`
-- `js/ui.js`: drawing only, no networking
-- `js/connection.js`: login, ACK, 3 s resend, de-duplication, reconnect
-- `js/transports/ws.js`: real WebSocket
-- `js/transports/mock.js`: fake server for tests
+- `index.html`, `css/style.css`: the screens
+- `js/app.js`, `js/store.js`, `js/ui.js`, `js/connection.js`: the client logic
+- `js/transports/ws.js`, `js/transports/mock.js`: real WebSocket and fake server
+- `clientcrypto.js`, `nacl-fast.min.js`, `protocols.js`: encryption and the two message formats (Member 2)
+- `debug.html`: example client from Member 1
 
 ## Test tools
-- `?mock=1`: use the fake server. In the console: `mockControls.dropAcks = true`, `mockControls.duplicateReplies = true`, `mockControls.disconnect()`
+- `?mock=1`: fake server (leave the password and passphrase empty). In the console: `mockControls.dropAcks = true`, `mockControls.duplicateReplies = true`, `mockControls.disconnect()`
 - `?debug=1`: adds a "Send 1-20" button

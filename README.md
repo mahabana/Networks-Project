@@ -115,37 +115,17 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 
 ## Client and UI Design (Member 3)
 
-### Structure
-
-- Plain HTML, CSS and JavaScript (ES modules), no framework. The WebSocket address is built from `location.host`, so no IP address is written in the code.
-- `store.js` keeps the data, `ui.js` only draws, `connection.js` handles login, ACK, resend, reconnect and history, `transports/ws.js` is the real WebSocket, `transports/mock.js` is a fake server for tests, and `app.js` connects them.
-- Test tools: `?mock=1` uses the fake server, `?debug=1` adds a button that sends messages 1 to 20.
-
-### Chat logs and display
-
-- One conversation per user. An incoming message goes to its sender's conversation and an outgoing one to its recipient's. Only the open conversation is drawn; the others show an unread badge.
-- Text is inserted with `textContent`, with `pre-wrap` and `dir="auto"`, so Arabic, quotes, braces and line breaks appear exactly as typed.
-- Message states: `…` waits for the server's ACK, `✓` means the server has the message (stored if the recipient is offline). The protocol has no delivery receipt.
-
-### Reliability on the client
-
-- No loss: each message gets a unique `msg_id` and stays in a pending list. It is resent with the same ID every 3 s until its ACK arrives, and again after every reconnect.
-- No duplication: every received message is ACKed, even a repeat, and its `msg_id` is remembered, so it is never shown twice. Chats and remembered IDs are kept in `localStorage` and survive a page reload.
-- Reconnect: the client retries every 1.5 s, and at once when the browser reports `online` or the tab becomes visible again. It sends `login` after every connection, and the server then replays missed messages.
-- `crypto.randomUUID` does not exist on plain `http://` pages, so IDs fall back to user + timestamp + random text.
-
-### Login and history
-
-- The login screen has an optional password. With a password the client waits for `login_ok` (`registered` or `ok`); with an empty password it joins as a guest at once.
-- A refused login (`bad_password`, `password_required`, `invalid_username`, `invalid_registration`) shows a message on the login screen and stops the automatic reconnect, so a wrong password is not retried in a loop.
-- The password is kept in memory only (it is needed for the automatic re-login after a dropped connection) and is never saved, so after a page reload a password user logs in again. A guest logs back in by itself.
-- When a chat is opened the client sends a `history` request. Messages already shown (same `msg_id`) are skipped, and new ones are inserted in time order without an unread badge.
-
-### Known limitations
-
-- No user list or online status, because the protocol has none.
-- No message lists a user's conversations, so on a new device the chat list starts empty; typing the other user's name loads that history.
-- The same username on two devices disconnects the first one (server behaviour).
+- **Structure:** plain HTML, CSS and JavaScript (ES modules), no framework. `store.js` holds the data, `ui.js` only draws, `connection.js` handles login, ACK, resend, reconnect, history and encryption, `transports/ws.js` is the WebSocket, and `app.js` connects them. The WebSocket address is built from `location.host`, so no IP address is written in the code.
+- **Chat logs:** one conversation per user. An incoming message goes to its sender's conversation, an outgoing one to its recipient's. Only the open chat is drawn; the others show an unread badge.
+- **Display:** text is inserted with `textContent` (`pre-wrap`, `dir="auto"`), so Arabic, quotes, braces and line breaks appear exactly as typed. `…` waits for the server's ACK and `✓` means the server has the message; the protocol has no delivery receipt.
+- **No loss:** each message has a unique `msg_id` and stays in a pending list. It is resent with the same ID (and the same ciphertext) every 3 s until its ACK arrives, and again after every reconnect.
+- **No duplication:** every received message is ACKed, even a repeat, and its `msg_id` is remembered, so it is shown once. Chats and IDs are saved in `localStorage`.
+- **Reconnect:** retry every 1.5 s, and at once when the browser reports `online` or the tab becomes visible. `login` is sent after every connection, and the server replays missed messages.
+- **Login and history:** optional password. With a password the client waits for `login_ok`; a refused login shows a message and stops the reconnecting. A `history` request is sent when a chat opens, and messages already shown are skipped. An empty password joins as a guest.
+- **Encryption:** an optional shared passphrase, typed on every phone, makes a key in the browser (`clientcrypto.js`, tweetnacl secretbox). Text is encrypted before sending and decrypted for display, so the server only relays ciphertext. A wrong passphrase shows "[could not decrypt]".
+- **Secrets stay in memory:** the passphrase is never sent or saved; the password is sent only in the login message and never saved. A reload asks for them again.
+- **Protocol selector:** the login screen picks `json` or `compact` (`protocols.js`, `?proto=` in the WebSocket address). Compact has no password, `login_ok` or history messages, so it is guest-only without history.
+- **Limits:** no user list or online status (not in the protocol); no list of conversations, so on a new device type the other user's name to load that history; the same username on two devices disconnects the first; saved chats on the device are plain text.
 
 ## Database, registration, metrics and benchmarks (Jana Mohammed)
 
