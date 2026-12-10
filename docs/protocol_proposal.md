@@ -50,3 +50,23 @@ Username rule for registration: 3 to 32 letters, digits, `_` or `-`. Password: a
   expect an empty server. Because messages are now saved, run them with `python tests/run_all_tests.py`
   (it starts a fresh temporary database for each test).
 - Before the demo, delete `server/chat.db*` to start with an empty history.
+
+## 5. Per-protocol metrics (for Maha, with the compact protocol)
+
+`metrics.py` now counts messages and bytes per protocol and the `/metrics` page shows a small table
+(`by_protocol` in `/stats`). Existing calls keep working: no protocol means `json`. When the protocol is chosen per
+connection (`?proto=compact`), pass its name as the last argument:
+
+- when a message is received from a client: `metrics.message_received(len(raw.data), proto.name)`
+  (`proto` = the protocol of the **sending** connection)
+- when a message is sent to a client: `metrics.message_delivered(nbytes, proto.name)`
+  (`proto` = the protocol of the **receiving** connection; `send()` returns the byte count of what it sent)
+
+That is two changed lines in `ws_handler` and in `deliver`/`flush_pending`.
+
+## 6. Encrypted text and the database
+
+The database stores `text` exactly as it arrives and never reads it, so encrypted text works without any change.
+It is longer than the plain text, so history entries of encrypted chats look like random characters in the
+database file; each client decrypts them when it displays them. The passphrase never reaches the server
+or the database.
