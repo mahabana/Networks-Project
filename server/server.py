@@ -10,6 +10,7 @@ Features:
     - graceful handling of closed sockets
     - msg_id + ACK + de-duplication (no loss, no duplication)
     - offline queue: messages are stored until the recipient confirms them
+    - two application-layer protocols (json, compact), chosen per connection
 """
 import asyncio
 import json
@@ -21,6 +22,7 @@ from aiohttp import web, WSMsgType
 
 from metrics import metrics, DASHBOARD_HTML
 from storage import Storage, LOGIN_FAILED
+from protocols import PROTOCOLS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("server")
@@ -37,10 +39,30 @@ seen_ids = set()
 store = Storage()
 seen_ids.update(store.all_msg_ids())   # after a restart, remember old msg_ids
 
+# Which protocol each connection uses: WebSocket -> "json" or "compact".
+ws_proto = {}
+
+# The message types a client may send. Anything else is rejected, because
+# the JSON protocol accepts any "type" and the server must check it itself.
+ALLOWED_TYPES = {"login", "msg", "ack", "history"}
+
+
+def encode_for(ws, obj):
+    """Turn a message dictionary into text, in the protocol of this client."""
+    name = ws_proto.get(ws, "json")
+    try:
+        return PROTOCOLS[name].encode(obj)
+    except Exception as e:
+        # The chosen protocol cannot express this message type
+        # (for example history in compact). Fall back to JSON.
+        log.warning("%s cannot encode %s: %s", name, obj.get("type"), e)
+        return json.dumps(obj)
+
 
 async def send(ws, obj):
-    """Send one JSON message to one client. Returns the size in bytes."""
-    data = json.dumps(obj)
+    """Send one message to one client, in that client's protocol.
+    Returns the size in bytes."""
+    data = encode_for(ws, obj)
     await ws.send_str(data)
     return len(data)
 
@@ -70,7 +92,8 @@ async def flush_pending(user):
 
 
 async def handle_msg(sender, data):
-    """Store one chat message, acknowledge it, and deliver it if possible."""
+    """Store one chat message, acknowledge it, and deliver it if possible.
+    The text field is never read or changed: it is encrypted by the clients."""
     t0 = time.perf_counter()
     msg_id = data["msg_id"]
     sender_ws = clients[sender]
@@ -99,8 +122,16 @@ async def handle_msg(sender, data):
 
 async def ws_handler(request):
     """One call of this function runs per connected client."""
-    ws = web.WebSocketResponse(heartbeat=5)  # ping every 20 s to detect dead links
+    ws = web.WebSocketResponse(heartbeat=5)  # ping every 5 s to detect dead links
     await ws.prepare(request)
+
+    # The client chooses its protocol in the address: /ws?proto=compact
+    name = request.query.get("proto", "json")
+    if name not in PROTOCOLS:
+        name = "json"
+    ws_proto[ws] = name
+    proto = PROTOCOLS[name]
+
     metrics.connection_opened()
     user = None
     try:
@@ -108,7 +139,14 @@ async def ws_handler(request):
             if raw.type != WSMsgType.TEXT:
                 continue
             try:
-                data = json.loads(raw.data)
+                try:
+                    data = proto.decode(raw.data)
+                    if not isinstance(data, dict) or data.get("type") not in ALLOWED_TYPES:
+                        raise ValueError("unknown type")
+                except Exception:
+                    metrics.error()
+                    await send(ws, {"type": "error", "reason": "bad message"})
+                    continue
                 kind = data.get("type")
                 if kind == "login":
                     # scrypt takes ~50 ms, so run it in a thread (not on the event loop)
@@ -137,13 +175,14 @@ async def ws_handler(request):
                                     "messages": msgs})
                 elif kind == "ack" and user:
                     store.mark_delivered(data["msg_id"], user)
-            except (json.JSONDecodeError, KeyError) as e:
+            except (KeyError, TypeError, ValueError) as e:
                 metrics.error()
                 await send(ws, {"type": "error", "reason": f"bad message: {e}"})
     except Exception:
         metrics.error()
         log.exception("connection error for %s", user)
     finally:
+        ws_proto.pop(ws, None)
         metrics.connection_closed()
         # Runs on clean close and on abrupt loss. Removes only this client.
         if user and clients.get(user) is ws:
