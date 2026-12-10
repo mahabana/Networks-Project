@@ -25,8 +25,10 @@ def main():
     if mode == "memory":
         sys.path.insert(0, str(ROOT / "benchmarks"))
         from memory_storage import MemoryStorage
-        fake = types.ModuleType("storage")      # server does `from storage import Storage`
+        import storage as real_storage          # only for its constants
+        fake = types.ModuleType("storage")      # server does `from storage import Storage, LOGIN_FAILED`
         fake.Storage = MemoryStorage
+        fake.LOGIN_FAILED = real_storage.LOGIN_FAILED
         sys.modules["storage"] = fake
 
     from aiohttp import web
