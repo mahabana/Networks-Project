@@ -57,6 +57,8 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | Client to server | `{"type":"history","with":"bob","limit":50,"before":1760000000.0}` | Ask for the conversation with bob. `limit` and `before` are optional |
 | Server to client | `{"type":"history","with":"bob","messages":[...]}` | Both directions, oldest first. Each entry has the same fields as a `msg` |
 
+The client chooses the protocol in the connection address: ws://192.168.1.28:8080/ws?proto=compact for the compact format, and no parameter (or proto=json) for JSON. Each connection keeps its own protocol, so clients of both kinds can chat with each other. The second protocol is described in Raghad's section.
+
 ## Client Rules (needed for no loss and no duplication)
 
 1. Generate a new UUID as `msg_id` for each new message.
