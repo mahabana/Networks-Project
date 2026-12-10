@@ -1,1 +1,50 @@
-<h1>Chat server is running</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div id="banner" hidden>Reconnecting...</div>
+
+     <section id="view-login" class="view">
+    <h1>Join the chat</h1>
+    <input id="login-user" type="text" placeholder="Username" autocomplete="off">
+    <input id="login-pass" type="password" placeholder="Password (empty = guest)" autocomplete="off">
+    <input id="login-key" type="password" placeholder="Shared passphrase (empty = no encryption)" autocomplete="off">
+    <select id="login-proto">
+      <option value="json">Protocol: json</option>
+      <option value="compact">Protocol: compact (guest only)</option>
+    </select>
+    <p id="login-error" hidden></p>
+    <button id="login-btn">Join</button>
+  </section>
+
+  <section id="view-list" class="view" hidden>
+    <header><span id="me-name"></span></header>
+    <div class="new-chat">
+      <input id="new-chat-user" type="text" placeholder="Chat with..." autocomplete="off">
+      <button id="new-chat-btn">Start</button>
+    </div>
+    <ul id="chat-list"></ul>
+  </section>
+
+  <section id="view-chat" class="view" hidden>
+    <header>
+      <button id="back-btn">&larr;</button>
+      <span id="chat-title"></span>
+    </header>
+    <div id="messages"></div>
+    <div class="input-bar">
+      <textarea id="msg-input" rows="1" placeholder="Message"></textarea>
+      <button id="send-btn">Send</button>
+    </div>
+  </section>
+
+  <script src="/static/nacl-fast.min.js"></script>
+  <script src="/static/clientcrypto.js"></script>
+  <script src="/static/protocols.js"></script>
+  <script type="module" src="/static/js/app.js"></script></body>
+</html>
