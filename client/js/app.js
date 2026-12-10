@@ -8,6 +8,9 @@ let connected = false;
 let everConnected = false;                       // remembers if we were ever connected
 const banner = document.getElementById('banner');
 const loginError = document.getElementById('login-error');
+const loginBtn = document.getElementById('login-btn');
+const passInput = document.getElementById('login-pass');
+const protoSelect = document.getElementById('login-proto');
 let errTimer = null;
 
 // Readable texts for the server's login errors.
@@ -66,30 +69,42 @@ function onLoginOk(status) {
 function onAuthError(reason) {
   conn.stop();
   banner.hidden = true;
+  loginBtn.disabled = false;
   loginError.textContent = AUTH_TEXT[reason] || reason;
   loginError.hidden = false;
   ui.show('view-login');
 }
 
-// Log in as a user: load their chats and start the connection.
+// Log in as a user: load their chats, make the encryption key (if a passphrase was typed), and connect.
 // With a password we wait for the server's answer; without one we are a guest and go straight in.
-function enter(name, password) {
+async function enter(name, password, passphrase, proto) {
+  loginBtn.disabled = true;                      // no double clicks while we work
   store.setUser(name);
   document.getElementById('me-name').textContent = name;
   refreshList();
   showStatus(false);
-  conn.start(name, password, {
+  const key = passphrase ? await deriveKey(passphrase) : null;   // deriveKey comes from clientcrypto.js; runs once
+  conn.start({ name, password, key, proto }, {
     onUpdate: refreshAll, onStatus: showStatus, onError: showError, onLoginOk, onAuthError,
   });
   if (!password) ui.show('view-list');
 }
 
+// The compact protocol has no password, login_ok or history messages, so it is guest-only.
+protoSelect.onchange = () => {
+  const compact = protoSelect.value === 'compact';
+  passInput.disabled = compact;
+  if (compact) passInput.value = '';
+};
+
 // Join button.
-document.getElementById('login-btn').onclick = () => {
+loginBtn.onclick = () => {
   const name = document.getElementById('login-user').value.trim();
-  const password = document.getElementById('login-pass').value;     // not trimmed
+  const proto = protoSelect.value;
+  const password = proto === 'compact' ? '' : passInput.value;   // not trimmed
+  const passphrase = document.getElementById('login-key').value;
   loginError.hidden = true;
-  if (name) enter(name, password);
+  if (name) enter(name, password, passphrase, proto);
 };
 
 // "Chat with..." button: start a conversation with a user.
@@ -119,8 +134,9 @@ document.getElementById('back-btn').onclick = () => {
   ui.show('view-list');
 };
 
-const saved = sessionStorage.getItem('chat-user');   // only guests are saved; they log in again by themselves
-if (saved) enter(saved, '');
+// After a reload only plain guests (no password, no passphrase) log in again by themselves.
+const saved = sessionStorage.getItem('chat-user');
+if (saved) enter(saved, '', '', sessionStorage.getItem('chat-proto') || 'json');
 
 // Test helper. Open the page with ?debug=1 to get a button that sends 1..20 quickly.
 if (new URLSearchParams(location.search).has('debug')) {

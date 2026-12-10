@@ -28,3 +28,4 @@ input, textarea, button { font-size: 16px; }   /* stops iPhone auto-zoom */
 input, textarea, button { font-family: inherit; }
 .state { opacity: 0.6; font-size: 12px; }
 #login-error { color: #c0392b; margin: 0; }
+select { font-size: 16px; font-family: inherit; }

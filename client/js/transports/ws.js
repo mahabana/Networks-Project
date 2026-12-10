@@ -1,12 +1,15 @@
-// Real WebSocket transport
 // Real WebSocket transport. Same interface as mock.js: connect, send, close.
-export function createWsTransport(handlers) {
+// The message format (json or compact) comes from protocols.js, loaded before the app.
+export function createWsTransport(handlers, protoName = 'json') {
+  const proto = PROTOCOLS[protoName] || PROTOCOLS.json;
   let ws = null;
-  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const url = `${scheme}://${location.host}/ws?proto=${proto.name}`;
 
   return {
+    // Open a new socket (dropping any old one first).
     connect() {
-      if (ws) {                       // drop the old socket completely, so stale events are ignored
+      if (ws) {                       // drop the old socket completely, so its late events are ignored
         ws.onopen = ws.onclose = ws.onmessage = ws.onerror = null;
         try { ws.close(); } catch (e) {}
       }
@@ -17,19 +20,23 @@ export function createWsTransport(handlers) {
       sock.onerror = () => {};        // onclose always follows an error
       sock.onmessage = (e) => {
         let obj;
-        try { obj = JSON.parse(e.data); } catch (err) { return; }   // ignore malformed JSON
+        try { obj = proto.decode(e.data); } catch (err) { return; }   // ignore malformed messages
         handlers.onMessage(obj);
       };
     },
+    // Send one message object, encoded with the chosen protocol. Returns false if it could not be sent.
     send(obj) {
-      if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); return true; }
-      return false;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+      try { ws.send(proto.encode(obj)); return true; }
+      catch (err) { return false; }  // encode fails for message types the protocol does not have
     },
+    // Close for good: detach the handlers first, so this socket's late events are ignored.
     close() {
-      if (ws) {                       // detach the handlers first, so this socket's late events are ignored
+      if (ws) {
         ws.onopen = ws.onclose = ws.onmessage = ws.onerror = null;
         ws.close();
         ws = null;
       }
-    },  };
+    },
+  };
 }
