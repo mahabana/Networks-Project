@@ -24,7 +24,7 @@
 
 Reading the results:
 - The database adds about 0.21 ms per message. SQLite throughput levels off near 6,010 msg/s because it accepts one writer at a time, far above what a few phones send. In return, messages survive a restart and the history is kept.
-- Encryption (JSON): +-0.031 ms average latency per message (-7%) and 49% larger frames (156 to 232 bytes).
-- Compact vs JSON (plain text): frames 156 vs 120 bytes (23% smaller), average latency 0.474 vs 0.456 ms.
-- Compact vs JSON (encrypted text): frames 232 vs 206.4 bytes, average latency 0.443 vs 0.556 ms.
+- Encryption (JSON): frames are 49% larger (156 to 232 bytes). The latency difference (0.474 vs 0.443 ms) is within normal run-to-run variation, so encryption adds no measurable delay at this message size.
+- Compact vs JSON (plain text): frames are 23% smaller (156 vs 120 bytes), but average latency is about the same (0.474 vs 0.456 ms).
+- Compact vs JSON (encrypted text): frames are only 11% smaller (232 vs 206.4 bytes), because encrypted base64 contains `+`, `/` and `=`, which compact has to percent-escape. Average latency is higher (0.556 vs 0.443 ms) and throughput is lower, because the compact encoder runs in Python on the server. Compact saves bandwidth, not time, in this test.
 - Full tables, conditions and CSV files: `docs/performance_results.md`, `benchmarks/results/`. Details of the design: `docs/database_design.md`.
