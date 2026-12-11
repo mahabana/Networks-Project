@@ -26,9 +26,11 @@ PORT = 8080
 TESTS = [
     ("tests/test_storage.py", False),
     ("tests/test_persistence.py", False),
+    ("tests/test_protocols.py", False),   # Raghad: JSON and compact codecs
     ("tests/smoke_test.py", True),
     ("tests/test_reliability.py", True),
     ("tests/test_offline.py", True),
+    ("tests/test_negotiation.py", True),  # Maha: ?proto=compact, JSON and compact clients together
     ("tests/test_accounts.py", True),   # says SKIPPED until the server supports passwords
 ]
 
