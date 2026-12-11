@@ -8,8 +8,10 @@ Generated automatically by `benchmarks/run_benchmarks.py` from the CSV files in 
 |---|---|---|---|
 | in_memory | 2026-12-09 22:43 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label |
 | sqlite | 2026-12-09 22:43 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); the real server/server.py with the storage named in the label |
-| json_plain | 2026-12-10 13:51 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
-| json_encrypted | 2026-12-10 13:51 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
+| json_plain | 2026-12-12 01:20 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
+| json_encrypted | 2026-12-12 01:20 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
+| compact_plain | 2026-12-12 01:20 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
+| compact_encrypted | 2026-12-12 01:20 | Windows 11, Python 3.15.3 | server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted |
 
 Latency test: 1 sender and 1 receiver, messages one after another (first 20 are a warm-up and not counted). Scalability test: N clients all send as fast as they can to random other clients. Message size and counts are in the CSV files.
 
@@ -21,8 +23,10 @@ Delivery = time from send until the receiver gets the message. ACK = time until 
 |---|---|---|---|---|---|---|
 | in_memory | 200 | 0.255 | 0.245 | 0.313 | 0.522 | 0.243 |
 | sqlite | 200 | 0.467 | 0.406 | 0.607 | 3.691 | 0.455 |
-| json_plain | 200 | 0.507 | 0.413 | 0.577 | 12.372 | 0.494 |
-| json_encrypted | 200 | 0.408 | 0.307 | 0.454 | 9.179 | 0.378 |
+| json_plain | 200 | 0.474 | 0.408 | 0.497 | 12.567 | 0.462 |
+| json_encrypted | 200 | 0.443 | 0.399 | 0.516 | 10.369 | 0.417 |
+| compact_plain | 200 | 0.456 | 0.391 | 0.514 | 13.01 | 0.44 |
+| compact_encrypted | 200 | 0.556 | 0.467 | 0.668 | 14.894 | 0.512 |
 
 ## 3. Scalability (number of simultaneous clients)
 
@@ -48,19 +52,37 @@ Delivery = time from send until the receiver gets the message. ACK = time until 
 
 | Clients | Messages | Lost | Throughput (msg/s) | Avg (ms) | p95 (ms) | Max (ms) |
 |---|---|---|---|---|---|---|
-| 5 | 100 | 0 | 3804.1 | 9.999 | 11.363 | 11.604 |
-| 25 | 500 | 0 | 4993.7 | 54.486 | 73.067 | 74.131 |
-| 50 | 1000 | 0 | 5838.2 | 136.154 | 168.123 | 169.825 |
-| 100 | 2000 | 0 | 5399.7 | 276.551 | 339.668 | 343.014 |
+| 5 | 100 | 0 | 2709.9 | 9.895 | 11.389 | 11.41 |
+| 25 | 500 | 0 | 4929.2 | 50.149 | 70.873 | 71.702 |
+| 50 | 1000 | 0 | 5415.3 | 131.583 | 150.445 | 153.079 |
+| 100 | 2000 | 0 | 5499.6 | 291.838 | 354.37 | 361.523 |
 
 **json_encrypted**
 
 | Clients | Messages | Lost | Throughput (msg/s) | Avg (ms) | p95 (ms) | Max (ms) |
 |---|---|---|---|---|---|---|
-| 5 | 100 | 0 | 3316.0 | 15.077 | 19.05 | 19.891 |
-| 25 | 500 | 0 | 4519.3 | 63.984 | 89.74 | 91.014 |
-| 50 | 1000 | 0 | 5196.3 | 144.0 | 184.283 | 186.689 |
-| 100 | 2000 | 0 | 4597.8 | 347.997 | 424.684 | 432.687 |
+| 5 | 100 | 0 | 1620.9 | 24.099 | 27.25 | 27.529 |
+| 25 | 500 | 0 | 4092.9 | 86.937 | 99.189 | 101.125 |
+| 50 | 1000 | 0 | 4696.9 | 169.538 | 195.391 | 199.536 |
+| 100 | 2000 | 0 | 4813.4 | 286.618 | 395.502 | 405.981 |
+
+**compact_plain**
+
+| Clients | Messages | Lost | Throughput (msg/s) | Avg (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|
+| 5 | 100 | 0 | 4467.6 | 20.987 | 21.992 | 22.092 |
+| 25 | 500 | 0 | 3833.5 | 87.54 | 106.781 | 107.992 |
+| 50 | 1000 | 0 | 4385.8 | 160.478 | 207.716 | 210.243 |
+| 100 | 2000 | 0 | 4955.7 | 331.727 | 397.72 | 402.503 |
+
+**compact_encrypted**
+
+| Clients | Messages | Lost | Throughput (msg/s) | Avg (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|
+| 5 | 100 | 0 | 1616.7 | 24.09 | 27.447 | 27.618 |
+| 25 | 500 | 0 | 3781.1 | 104.411 | 127.167 | 128.13 |
+| 50 | 1000 | 0 | 4094.4 | 204.224 | 236.55 | 242.022 |
+| 100 | 2000 | 0 | 4155.8 | 289.479 | 421.986 | 429.577 |
 
 - Messages lost in all scalability runs: **0**.
 
@@ -77,10 +99,14 @@ Same server (SQLite storage), same test, different message format and text encry
 
 | Variant | Avg (ms) | p95 (ms) | Frame (bytes) | Throughput, 25 clients (msg/s) | p95, 25 clients (ms) |
 |---|---|---|---|---|---|
-| json_plain | 0.507 | 0.577 | 156 | 4993.7 | 73.067 |
-| json_encrypted | 0.408 | 0.454 | 232 | 4519.3 | 89.74 |
+| json_plain | 0.474 | 0.497 | 156 | 4929.2 | 70.873 |
+| json_encrypted | 0.443 | 0.516 | 232 | 4092.9 | 99.189 |
+| compact_plain | 0.456 | 0.514 | 120 | 3833.5 | 106.781 |
+| compact_encrypted | 0.556 | 0.668 | 206.4 | 3781.1 | 127.167 |
 
-- Encryption (JSON): +-0.099 ms average latency per message (-20%) and 49% larger frames (156 to 232 bytes).
+- Encryption (JSON): +-0.031 ms average latency per message (-7%) and 49% larger frames (156 to 232 bytes).
+- Compact vs JSON (plain text): frames 156 vs 120 bytes (23% smaller), average latency 0.474 vs 0.456 ms.
+- Compact vs JSON (encrypted text): frames 232 vs 206.4 bytes, average latency 0.443 vs 0.556 ms.
 
 ## Limits of these measurements
 

@@ -15,6 +15,16 @@
 | Throughput, 100 clients (msg/s) | 27,948 | 6,010 |
 | p95 latency, 100 clients (ms) | 61.447 | 324.356 |
 
+| Protocol / text | Latency avg (ms) | p95 (ms) | Frame (bytes) | Throughput, 25 clients (msg/s) |
+|---|---|---|---|---|
+| json_plain | 0.474 | 0.497 | 156 | 4,929 |
+| json_encrypted | 0.443 | 0.516 | 232 | 4,093 |
+| compact_plain | 0.456 | 0.514 | 120 | 3,834 |
+| compact_encrypted | 0.556 | 0.668 | 206.4 | 3,781 |
+
 Reading the results:
 - The database adds about 0.21 ms per message. SQLite throughput levels off near 6,010 msg/s because it accepts one writer at a time, far above what a few phones send. In return, messages survive a restart and the history is kept.
+- Encryption (JSON): +-0.031 ms average latency per message (-7%) and 49% larger frames (156 to 232 bytes).
+- Compact vs JSON (plain text): frames 156 vs 120 bytes (23% smaller), average latency 0.474 vs 0.456 ms.
+- Compact vs JSON (encrypted text): frames 232 vs 206.4 bytes, average latency 0.443 vs 0.556 ms.
 - Full tables, conditions and CSV files: `docs/performance_results.md`, `benchmarks/results/`. Details of the design: `docs/database_design.md`.
