@@ -115,27 +115,26 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 - Passwords and messages travel unencrypted on the local network (ws://, not TLS). Only the stored passwords are hashed. Message text can be encrypted end to end by the clients (see the encryption section).
 ## Database, registration, metrics and benchmarks (Jana Mohammed)
 
-- **Storage:** SQLite file `server/chat.db` behind `save_pending`, `get_pending` and `mark_delivered`. A message is never deleted: the recipient's ACK sets `delivered = 1`, so the table is the full history, readable from any device. The `text` field is stored exactly as received (encrypted text stays opaque to the server).
-- **Reliability:** `msg_id` is the primary key (no duplication, also after a restart). A message is stored before it is forwarded and stays pending until the recipient's ACK (no loss).
-- **Registration:** the first login with a password creates the account. Passwords are stored as salted scrypt hashes. A registered name always needs its password; a guest can still use a free name.
-- **Metrics:** `/metrics` (live page) and `/stats` (JSON): connections, messages, duplicates, errors, bytes, messages per second and processing time.
-- **Tests:** `python tests/run_all_tests.py` (fresh database for each test).
+- **Storage:** SQLite file `server/chat.db` behind the same three functions (`save_pending`, `get_pending`, `mark_delivered`). Messages survive a server restart.
+- **History:** a message is never deleted; the ACK sets `delivered = 1`. The table is the full history, readable from any device.
+- **No duplication:** `msg_id` is the primary key; a repeated message is ignored, even after a restart.
+- **No loss:** a message is stored before it is forwarded and stays pending until the recipient's ACK; it is sent again at every login until confirmed.
+- **Registration:** salted scrypt password hashes (never plain text). Format proposal: `docs/protocol_proposal.md`.
+- **Metrics:** `server/metrics.py` counts connections, messages, duplicates, errors, bytes, messages per second and processing time; shown at `/metrics` and `/stats`.
+- **Benchmarks:** `python benchmarks/run_benchmarks.py` measures latency and scalability and compares in-memory vs SQLite; results in `docs/performance_results.md`.
+- **Tests:** `python tests/run_all_tests.py` (uses a fresh temporary database for each test).
+- Details: `docs/database_design.md`.
 
-**Performance.** Conditions: Windows 11, Python 3.15.3; server and load generator on the same laptop (loopback, no Wi-Fi); 1 sender and 1 receiver for latency; N clients sending as fast as possible for throughput. No message was lost in any run.
+## Client and UI Design (Member 3)
 
-| Persistent database vs in-memory | In-memory | SQLite |
-|---|---|---|
-| Latency, avg / p95 (ms) | 0.255 / 0.313 | 0.467 / 0.607 |
-| Throughput, 25 clients (msg/s) | 19,995 | 5,553 |
-| Throughput, 100 clients (msg/s) | 27,948 | 6,010 |
-| p95 latency, 100 clients (ms) | 61.447 | 324.356 |
-
-| Protocol / text | Latency avg (ms) | p95 (ms) | Frame (bytes) | Throughput, 25 clients (msg/s) |
-|---|---|---|---|---|
-| json_plain | 0.507 | 0.577 | 156 | 4,994 |
-| json_encrypted | 0.408 | 0.454 | 232 | 4,519 |
-
-Reading the results:
-- The database adds about 0.21 ms per message. SQLite throughput levels off near 6,010 msg/s because it accepts one writer at a time, far above what a few phones send. In return, messages survive a restart and the history is kept.
-- Encryption (JSON): +-0.099 ms average latency per message (-20%) and 49% larger frames (156 to 232 bytes).
-- Full tables, conditions and CSV files: `docs/performance_results.md`, `benchmarks/results/`. Details of the design: `docs/database_design.md`.
+- **Structure:** plain HTML, CSS and JavaScript (ES modules), no framework. `store.js` holds the data, `ui.js` only draws, `connection.js` handles login, ACK, resend, reconnect, history and encryption, `transports/ws.js` is the WebSocket, and `app.js` connects them. The WebSocket address is built from `location.host`, so no IP address is written in the code.
+- **Chat logs:** one conversation per user. An incoming message goes to its sender's conversation, an outgoing one to its recipient's. Only the open chat is drawn; the others show an unread badge.
+- **Display:** text is inserted with `textContent` (`pre-wrap`, `dir="auto"`), so Arabic, quotes, braces and line breaks appear exactly as typed. `…` waits for the server's ACK and `✓` means the server has the message; the protocol has no delivery receipt.
+- **No loss:** each message has a unique `msg_id` and stays in a pending list. It is resent with the same ID (and the same ciphertext) every 3 s until its ACK arrives, and again after every reconnect.
+- **No duplication:** every received message is ACKed, even a repeat, and its `msg_id` is remembered, so it is shown once. Chats and IDs are saved in `localStorage`.
+- **Reconnect:** retry every 1.5 s, and at once when the browser reports `online` or the tab becomes visible. `login` is sent after every connection, and the server replays missed messages.
+- **Login and history:** optional password. With a password the client waits for `login_ok`; a refused login shows a message and stops the reconnecting. A `history` request is sent when a chat opens, and messages already shown are skipped. An empty password joins as a guest.
+- **Encryption:** an optional shared passphrase, typed on every phone, makes a key in the browser (`clientcrypto.js`, tweetnacl secretbox). Text is encrypted before sending and decrypted for display, so the server only relays ciphertext. A wrong passphrase shows "[could not decrypt]".
+- **Secrets stay in memory:** the passphrase is never sent or saved; the password is sent only in the login message and never saved. A reload asks for them again.
+- **Protocol selector:** the login screen picks `json` or `compact` (`protocols.js`, `?proto=` in the WebSocket address). Compact has no password, `login_ok` or history messages, so it is guest-only without history.
+- **Limits:** no user list or online status (not in the protocol); no list of conversations, so on a new device type the other user's name to load that history; the same username on two devices disconnects the first; saved chats on the device are plain text.
