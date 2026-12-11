@@ -115,6 +115,7 @@ async def handle_msg(sender, data):
     }
     store.save_pending(msg)      # 1. store first, so it cannot be lost
     seen_ids.add(msg_id)
+    log.info("relay %s -> %s id=%s text=%s", sender, data["to"], str(msg_id)[:8], data["text"])
     await send(sender_ws, {"type": "ack", "msg_id": msg_id})   # 2. confirm
     await deliver(msg)           # 3. push now if the recipient is online
     metrics.record_latency(time.perf_counter() - t0)
