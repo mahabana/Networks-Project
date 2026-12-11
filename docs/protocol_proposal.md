@@ -51,18 +51,20 @@ Username rule for registration: 3 to 32 letters, digits, `_` or `-`. Password: a
   (it starts a fresh temporary database for each test).
 - Before the demo, delete `server/chat.db*` to start with an empty history.
 
-## 5. Per-protocol metrics (for Maha, with the compact protocol)
+## 5. Per-protocol metrics (for Maha)
 
-`metrics.py` now counts messages and bytes per protocol and the `/metrics` page shows a small table
-(`by_protocol` in `/stats`). Existing calls keep working: no protocol means `json`. When the protocol is chosen per
-connection (`?proto=compact`), pass its name as the last argument:
+`metrics.py` counts messages and bytes per protocol, and the `/metrics` page shows a small table (`by_protocol` in
+`/stats`). Existing calls keep working: no protocol means `json`, so until the calls pass the protocol name, every
+message is counted as json.
 
-- when a message is received from a client: `metrics.message_received(len(raw.data), proto.name)`
-  (`proto` = the protocol of the **sending** connection)
-- when a message is sent to a client: `metrics.message_delivered(nbytes, proto.name)`
-  (`proto` = the protocol of the **receiving** connection; `send()` returns the byte count of what it sent)
+`docs/server_metrics_protocol.patch` is a tested change for the current `server/server.py` (three one-line changes,
+using your `ws_proto` dictionary):
 
-That is two changed lines in `ws_handler` and in `deliver`/`flush_pending`.
+- `message_received(len(raw.data), ws_proto.get(ws, "json"))`: the protocol of the **sending** connection
+- `message_delivered(..., ws_proto.get(target, "json"))` in `deliver` and `message_delivered(..., ws_proto.get(ws, "json"))`
+  in `flush_pending`: the protocol of the **receiving** connection
+
+Apply it with `git apply docs/server_metrics_protocol.patch`, then `python tests/run_all_tests.py`.
 
 ## 6. Encrypted text and the database
 

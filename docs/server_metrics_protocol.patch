@@ -1,0 +1,29 @@
+--- a/server/server.py
++++ b/server/server.py
+@@ -76,7 +76,7 @@
+     if target is None or target.closed:
+         return False
+     try:
+-        metrics.message_delivered(await send(target, msg))
++        metrics.message_delivered(await send(target, msg), ws_proto.get(target, "json"))
+         return True
+     except Exception as e:
+         log.warning("could not deliver to %s: %s", msg["to"], e)
+@@ -88,7 +88,7 @@
+     oldest first."""
+     ws = clients[user]
+     for msg in sorted(store.get_pending(user), key=lambda m: m["ts"]):
+-        metrics.message_delivered(await send(ws, msg))
++        metrics.message_delivered(await send(ws, msg), ws_proto.get(ws, "json"))
+ 
+ 
+ async def handle_msg(sender, data):
+@@ -165,7 +165,7 @@
+                         await send(ws, {"type": "login_ok", "status": status})
+                     await flush_pending(user)
+                 elif kind == "msg" and user:
+-                    metrics.message_received(len(raw.data))
++                    metrics.message_received(len(raw.data), ws_proto.get(ws, "json"))
+                     await handle_msg(user, data)
+                 elif kind == "history" and user:
+                     msgs = await asyncio.to_thread(
