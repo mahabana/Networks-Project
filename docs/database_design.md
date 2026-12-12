@@ -12,6 +12,7 @@ Files: `server/storage.py`, `server/metrics.py`, `benchmarks/`, `tests/test_stor
   A message is **never deleted**: the ACK sets `delivered = 1`. The table is therefore the
   full history, readable from any device after login.
 - Table `users(username PRIMARY KEY, salt, password_hash, created_at)`.
+- The `text` column is stored exactly as received and never read or changed. Encrypted messages (base64, about 1.33 x the text length + 54 characters) are therefore stored as they come; SQLite `TEXT` has no length limit that matters here (tested with 133 KB).
 - Indexes on `(receiver, delivered)` for the offline queue and on `(sender, receiver, ts)` for history.
 - Settings: WAL mode (reads do not block writes) and `synchronous=NORMAL` (safe with WAL, avoids
   a disk flush on every message). One connection per thread, one lock for writers.
@@ -39,7 +40,8 @@ Files: `server/storage.py`, `server/metrics.py`, `benchmarks/`, `tests/test_stor
 - Counters: active and peak connections, connects/disconnects, messages received and delivered,
   duplicates dropped, errors, bytes in and out, messages per second (5-second sliding window),
   server processing time (average and p95).
-- Served by the server at `/stats` (JSON) and `/metrics` (live page for a phone).
+- Messages and bytes are also counted **per protocol** (`json`, `compact`): `metrics.message_received(nbytes, proto.name)` and `metrics.message_delivered(nbytes, proto.name)`. A call without a protocol counts as `json`.
+- Served by the server at `/stats` (JSON, with `by_protocol`) and `/metrics` (live page for a phone, with a per-protocol table).
 - Thread-safe, constant time per event, so measuring does not slow the server.
 
 ## Benchmarks
@@ -48,12 +50,13 @@ Files: `server/storage.py`, `server/metrics.py`, `benchmarks/`, `tests/test_stor
   **scalability** (5, 25, 50, 100 clients: throughput, latency, lost messages).
 - **Additional-feature comparison:** the same real server with in-memory storage and with SQLite.
 - **Network conditions:** the same latency test over Wi-Fi, near and far from the router.
+- **Protocol and encryption comparison:** `--protocols` measures JSON plain and JSON encrypted; `--protocols --with-compact` also measures Raghad's compact format (needs the server to accept `?proto=compact`). Encryption uses the same cipher as the browser code (XSalsa20-Poly1305 via PyNaCl); the benchmark reports latency, bytes per frame and throughput.
 - Results are written to `benchmarks/results/*.csv` and to `docs/performance_results.md`
   (tables and conditions of every run).
 
 ## Tests
 
-- 20 unit tests (storage, login, history, metrics), a restart test with the real server code,
+- 23 unit tests (storage, login, history, metrics), a restart test with the real server code,
   an accounts/history/metrics test, and the team's own tests run against a fresh database.
   One command: `python tests/run_all_tests.py`.
 

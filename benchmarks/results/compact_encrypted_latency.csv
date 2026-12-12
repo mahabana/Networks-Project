@@ -1,0 +1,2 @@
+label,date,machine,note,messages,payload_bytes,avg_ms,median_ms,p95_ms,max_ms,ack_avg_ms,frame_bytes
+compact_encrypted,2026-12-12 01:20,"Windows 11, Python 3.15.3","server and load generator on the same laptop (loopback, no Wi-Fi); real server with SQLite storage; text is encrypted/decrypted by the benchmark client (XSalsa20-Poly1305, as in the browser code) when the label says encrypted",200,64,0.556,0.467,0.668,14.894,0.512,206.4
