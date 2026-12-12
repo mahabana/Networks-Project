@@ -29,6 +29,13 @@ python server/server.py
 ```
 
 On each phone, open `http://<laptop-ip>:8080` in the browser.
+Find the laptop's address with `ipconfig` (the IPv4 address of the Wi-Fi adapter). Windows Firewall must allow TCP port 8080 on a Private network:
+
+```powershell
+New-NetFirewallRule -DisplayName "Chat Server 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+Server metrics: `http://<laptop-ip>:8080/metrics`. Tests: `python tests/run_all_tests.py`. To start with an empty history, stop the server and delete `server/chat.db*`.
 
 ## Team and Responsibilities
 
@@ -39,7 +46,7 @@ On each phone, open `http://<laptop-ip>:8080` in the browser.
 | Jana Reda | Client and UI |
 | Jana Mohammed | Database, registration, metrics and benchmarking |
 
-## Protocol Contract (client and server)
+## Protocol A: JSON (client and server contract) 
 
 Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON text.
 
@@ -57,7 +64,7 @@ Transport: WebSocket at `ws://<laptop-ip>:8080/ws`. Every message is one JSON te
 | Client to server | `{"type":"history","with":"bob","limit":50,"before":1760000000.0}` | Ask for the conversation with bob. `limit` and `before` are optional |
 | Server to client | `{"type":"history","with":"bob","messages":[...]}` | Both directions, oldest first. Each entry has the same fields as a `msg` |
 
-The client chooses the protocol in the connection address: ws://192.168.1.28:8080/ws?proto=compact for the compact format, and no parameter (or proto=json) for JSON. Each connection keeps its own protocol, so clients of both kinds can chat with each other. The second protocol is described in Raghad's section.
+The client chooses the protocol in the connection address: `ws://<laptop-ip>:8080/ws?proto=compact` for the compact format, and no parameter (or proto=json) for JSON. Each connection keeps its own protocol, so clients of both kinds can chat with each other. The second protocol is described in Raghad's section.
 
 ## Client Rules (needed for no loss and no duplication)
 
@@ -67,7 +74,7 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 4. Remember the `msg_id` values already displayed, and ignore a repeated one (but still send the ACK).
 5. After the connection drops, reconnect and send `login` again.
 
-## Network and Transport Layer Design (Member 1)
+## Network and Transport Layer Design (Maha Tamer)
 
 ### Network layer
 
@@ -98,6 +105,7 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 - A message for an offline user stays in pending storage.
 - At login, the server sends all pending messages of that user, oldest first, without any manual refresh.
 - Storage sits behind three functions (`save_pending`, `get_pending`, `mark_delivered`) and is implemented with SQLite, so pending messages survive a server restart.
+
 ### Design decisions
 
 | Decision | Alternative | Reason |
@@ -108,11 +116,13 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 | Store, then ACK | ACK, then store | A crash between the two steps would lose a message the sender believes was delivered |
 | Mark as delivered after the recipient's ACK | Mark as delivered after the push | A push can fail without the server noticing |
 | `msg_id` is the primary key of the stored messages | Keep processed IDs only in memory | Processed IDs survive a restart, so a late retry is still recognized as a duplicate |
+
 ### Known limitations
 
 -  One server process, so the server is a single point of failure. Pending messages and processed IDs are stored in the database and survive a restart.
 - Registered users log in with a password. A guest can still log in with a free name and no password, so a guest name is not protected.
 - Passwords and messages travel unencrypted on the local network (ws://, not TLS). Only the stored passwords are hashed. Message text can be encrypted end to end by the clients (see the encryption section).
+
 ## Database, registration, metrics and benchmarks (Jana Mohammed)
 
 - **Storage:** SQLite file `server/chat.db` behind the same three functions (`save_pending`, `get_pending`, `mark_delivered`). Messages survive a server restart.
@@ -125,7 +135,7 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 - **Tests:** `python tests/run_all_tests.py` (uses a fresh temporary database for each test).
 - Details: `docs/database_design.md`.
 
-## Client and UI Design (Member 3)
+## Client and UI Design (Jana Reda)
 
 - **Structure:** plain HTML, CSS and JavaScript (ES modules), no framework. `store.js` holds the data, `ui.js` only draws, `connection.js` handles login, ACK, resend, reconnect, history and encryption, `transports/ws.js` is the WebSocket, and `app.js` connects them. The WebSocket address is built from `location.host`, so no IP address is written in the code.
 - **Chat logs:** one conversation per user. An incoming message goes to its sender's conversation, an outgoing one to its recipient's. Only the open chat is drawn; the others show an unread badge.
@@ -138,3 +148,13 @@ The client chooses the protocol in the connection address: ws://192.168.1.28:808
 - **Secrets stay in memory:** the passphrase is never sent or saved; the password is sent only in the login message and never saved. A reload asks for them again.
 - **Protocol selector:** the login screen picks `json` or `compact` (`protocols.js`, `?proto=` in the WebSocket address). Compact has no password, `login_ok` or history messages, so it is guest-only without history.
 - **Limits:** no user list or online status (not in the protocol); no list of conversations, so on a new device type the other user's name to load that history; the same username on two devices disconnects the first; saved chats on the device are plain text.
+
+## Repository Layout
+
+| Folder or file | Content |
+|---|---|
+| `server/` | `server.py` (connections, routing, reliability), `storage.py` (SQLite), `metrics.py`, `protocols.py` |
+| `client/` | The web client (HTML, CSS, JavaScript) and the encryption files |
+| `tests/` | Automated tests (`run_all_tests.py` runs all) |
+| `benchmarks/` | Performance measurements |
+| `docs/` | Design notes, results and the PDF report |
